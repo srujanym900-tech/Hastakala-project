@@ -1,0 +1,240 @@
+// src/components/Income.js
+import React, { useEffect, useState, useMemo, useCallback } from "react";
+import { getAllSales, getIncome } from "../services/api";
+import "./Income.css";
+
+// ── Filter config ────────────────────────────────────────────
+const FILTERS = [
+  { id: "all",   label: "All Time" },
+  { id: "week",  label: "This Week" },
+  { id: "month", label: "This Month" },
+];
+
+// ── Item emoji map for a visual touch ───────────────────────
+const ITEM_EMOJI = {
+  "Banana Fiber Bag":   "👜",
+  "Warli Keychain":     "🔑",
+  "Madhubani Wallet":   "💳",
+  "Zardozi Potli":      "👛",
+  "Jute Pouch":         "🪢",
+  "Khadi Bottle Cover": "📿",
+  "Dhokra Bracelet":    "💎",
+  "Terracotta Earring": "✨",
+};
+
+// Working Unsplash photo URLs — keyed by new traditional Indian item names
+const ITEM_PHOTOS = {
+  "Banana Fiber Bag":   "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=200&q=80",
+  "Warli Keychain":     "https://images.unsplash.com/photo-1610701596061-2ecf227e85b2?w=200&q=80",
+  "Madhubani Wallet":   "https://images.unsplash.com/photo-1627123424574-724758594e93?w=200&q=80",
+  "Zardozi Potli":      "https://images.unsplash.com/photo-1617802690658-1173a812650d?w=200&q=80",
+  "Jute Pouch":         "https://images.unsplash.com/photo-1585386959984-a4155224a1ad?w=200&q=80",
+  "Khadi Bottle Cover": "https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=200&q=80",
+  "Dhokra Bracelet":    "https://images.unsplash.com/photo-1610701596061-2ecf227e85b2?w=200&q=80",
+  "Terracotta Earring": "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=200&q=80",
+};
+
+const ITEM_BG = {
+  "Banana Fiber Bag":   "#F5E6D0",
+  "Warli Keychain":     "#D6EBE7",
+  "Madhubani Wallet":   "#F0DFC8",
+  "Zardozi Potli":      "#F5D5C8",
+  "Jute Pouch":         "#E8D5B8",
+  "Khadi Bottle Cover": "#D8E8E0",
+  "Dhokra Bracelet":    "#EDE0D0",
+  "Terracotta Earring": "#F0D8D0",
+};
+
+// Color hex map for inline dots
+const COLOR_HEX = {
+  Red:    "#ef4444",
+  Blue:   "#3b82f6",
+  Green:  "#22c55e",
+  Yellow: "#eab308",
+  Pink:   "#ec4899",
+  Purple: "#a855f7",
+  Black:  "#1c1c1c",
+  White:  "#d1d5db",
+  Brown:  "#92400e",
+  Orange: "#f97316",
+};
+
+// ── Date helpers ─────────────────────────────────────────────
+function startOfWeek() {
+  const d = new Date();
+  d.setDate(d.getDate() - d.getDay()); // Sunday
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function startOfMonth() {
+  const d = new Date();
+  d.setDate(1);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function filterSales(sales, filter) {
+  if (filter === "all") return sales;
+  const cutoff = filter === "week" ? startOfWeek() : startOfMonth();
+  return sales.filter((s) => new Date(s.date) >= cutoff);
+}
+
+// ── Nice date formatting ─────────────────────────────────────
+function formatDate(dateStr) {
+  if (!dateStr) return "";
+  const d = new Date(dateStr);
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+export default function Income({ showToast }) {
+  const [sales,        setSales]        = useState([]);
+  const [loading,      setLoading]      = useState(true);
+  const [activeFilter, setActiveFilter] = useState("all");
+  // Analytics from /income API
+  const [analytics,    setAnalytics]    = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+
+  // Fetch all sales once
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await getAllSales();
+        // Sort newest first
+        setSales(data.sort((a, b) => new Date(b.date) - new Date(a.date)));
+      } catch (err) {
+        showToast("❌ " + err.message, "error");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [showToast]);
+
+  // Fetch analytics from backend when range filter changes
+  const fetchAnalytics = useCallback(async (range) => {
+    if (range === "all") { setAnalytics(null); return; }
+    setAnalyticsLoading(true);
+    try {
+      const data = await getIncome(range);
+      setAnalytics(data);
+    } catch (err) {
+      showToast("❌ " + err.message, "error");
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, [showToast]);
+
+  const handleFilter = (id) => {
+    setActiveFilter(id);
+    fetchAnalytics(id);
+  };
+
+  // Apply date filter (memoised so it doesn't re-run every render)
+  const filtered = useMemo(() => filterSales(sales, activeFilter), [sales, activeFilter]);
+
+  const totalAmount = filtered.reduce((sum, s) => sum + (s.price || 0), 0);
+
+  return (
+    <div>
+      <h1 className="page-title"><span>💰</span> Income</h1>
+
+      {/* ── Filter pill switcher ── */}
+      <div className="filter-row" role="group" aria-label="Date filter">
+        {FILTERS.map((f) => (
+          <button
+            key={f.id}
+            id={`filter-${f.id}`}
+            className={`filter-btn ${activeFilter === f.id ? "active" : ""}`}
+            onClick={() => handleFilter(f.id)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {/* ── Analytics summary (week/month only) ── */}
+      {activeFilter !== "all" && (
+        <div className="analytics-row">
+          <div className="analytics-card">
+            <div className="analytics-icon">💰</div>
+            <div className="analytics-value">
+              {analyticsLoading ? "…" : `\u20b9${(analytics?.total || 0).toLocaleString("en-IN")}`}
+            </div>
+            <div className="analytics-label">Total Revenue</div>
+          </div>
+          <div className="analytics-card">
+            <div className="analytics-icon">📊</div>
+            <div className="analytics-value">
+              {analyticsLoading ? "…" : analytics?.count || 0}
+            </div>
+            <div className="analytics-label">Total Sales</div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Summary banner ── */}
+      <div className="income-summary">
+        <div>
+          <div className="income-summary-label">Total Income</div>
+          <div className="income-summary-amount">₹{totalAmount.toLocaleString("en-IN")}</div>
+          <div className="income-summary-count">{filtered.length} sale{filtered.length !== 1 ? "s" : ""}</div>
+        </div>
+        <span style={{ fontSize: "2.5rem" }}>📈</span>
+      </div>
+
+      {/* ── Sales list ── */}
+      {loading ? (
+        <p style={{ color: "var(--muted)", textAlign: "center", padding: "2rem", fontFamily: "'DM Sans', sans-serif" }}>Loading…</p>
+      ) : filtered.length === 0 ? (
+        <div className="no-results">
+          <div className="no-icon">🔍</div>
+          <p>No sales found for this period.</p>
+        </div>
+      ) : (
+        <div className="sales-list">
+          {filtered.map((sale, idx) => {
+            const colorHex = COLOR_HEX[sale.color];
+            return (
+              <div key={sale._id || idx} className="sale-card">
+                {/* Mini circle photo */}
+                <div
+                  className="sale-card-dot"
+                  style={
+                    ITEM_PHOTOS[sale.item]
+                      ? {
+                          backgroundImage: `url("${ITEM_PHOTOS[sale.item]}")`,
+                          backgroundColor: ITEM_BG[sale.item] || "#F0E6CC",
+                        }
+                      : {}
+                  }
+                >
+                  {!ITEM_PHOTOS[sale.item] && (ITEM_EMOJI[sale.item] || "🛍️")}
+                </div>
+
+                {/* Details */}
+                <div className="sale-card-body">
+                  <div className="sale-card-item">{sale.item || "Unknown item"}</div>
+                  <div className="sale-card-meta">
+                    {colorHex && (
+                      <span
+                        className="sale-color-dot"
+                        style={{ background: colorHex }}
+                      />
+                    )}
+                    <span className="badge badge-purple">{sale.color}</span>
+                    <span>{formatDate(sale.date)}</span>
+                  </div>
+                </div>
+
+                {/* Price + delete */}
+                <div className="sale-card-right">
+                  <div className="sale-card-price">₹{(sale.price || 0).toLocaleString("en-IN")}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
